@@ -1,0 +1,43 @@
+services:
+  classloom:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: agent-suite-classloom:latest
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CLASSLOOM_HOST: 0.0.0.0
+      CLASSLOOM_PORT: 8003
+      CLASSLOOM_DB_PATH: /data/classloom.db
+      CLASSLOOM_SUITES_DIR: /suites
+      DATABASE_URL: ${DATABASE_URL:-}
+      CLASSLOOM_DATABASE_URL: ${CLASSLOOM_DATABASE_URL:-}
+    ports:
+      - "${CLASSLOOM_PORT:-8003}:8003"
+    volumes:
+      - classloom_data:/data
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-classloom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-classloom}
+      POSTGRES_DB: ${POSTGRES_DB:-classloom}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - classloom_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-classloom} -d ${POSTGRES_DB:-classloom}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  classloom_data:
+  classloom_pgdata:
