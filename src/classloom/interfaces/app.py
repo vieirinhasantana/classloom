@@ -30,6 +30,7 @@ from core_mcp import (
 )
 from fastapi import FastAPI
 
+from classloom._version import __version__
 from classloom.infrastructure.config import ClassloomSettings, ensure_parent_dir
 from classloom.infrastructure.persistence import is_postgres_dsn, normalize_sqlite_path
 from classloom.interfaces.a2a_skills import register_a2a_skills
@@ -42,7 +43,9 @@ def _read_optional_pem(path_str: str | None) -> str | None:
     if not path_str:
         return None
     file_path = Path(path_str)
-    return file_path.read_text(encoding="utf-8") if file_path.is_file() else None
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Configured key file not found: {path_str}")
+    return file_path.read_text(encoding="utf-8")
 
 
 def _build_env_verifiers(
@@ -114,6 +117,8 @@ def create_app(
     webhook_hmac_secret: str | None = None,
     a2a_webhook_dispatcher: WebhookDispatcher | None = None,
     allow_private_targets: bool = True,
+    db_pool_min_size: int = 1,
+    db_pool_max_size: int = 10,
 ) -> FastAPI:
     """Create a standalone Classloom OSS dual-protocol (MCP + A2A) FastAPI app."""
     container = build_container(
@@ -129,6 +134,8 @@ def create_app(
         default_agent_id=default_agent_id,
         revocation_store=revocation_store,
         allow_private_targets=allow_private_targets,
+        db_pool_min_size=db_pool_min_size,
+        db_pool_max_size=db_pool_max_size,
     )
 
     mcp = DualTransportMCPServer(
@@ -148,7 +155,7 @@ def create_app(
         name="Classloom OSS",
         description="Deterministic local evaluation runner and trust attestation verifier.",
         url=f"{base_url.rstrip('/')}/a2a",
-        version="0.1.0",
+        version=__version__,
         auth_schemes=["bearer"],
         store=container.a2a_store,
         webhook_dispatcher=webhook_dispatcher,
@@ -163,7 +170,7 @@ def create_app(
     key_ring = KeyRing(active=signing_key) if signing_key is not None else None
     app = create_dual_protocol_app(
         title="Classloom OSS",
-        version="0.1.0",
+        version=__version__,
         mcp_server=mcp,
         a2a_router=a2a.create_router(),
         extra_routers=[oss_router],
@@ -205,6 +212,7 @@ def create_app_from_env(
 ) -> FastAPI:
     """Bootstrap a Classloom OSS FastAPI app from environment variables and optional .env."""
     settings = ClassloomSettings.from_env(env_file)
+    settings.validate_runtime_security()
     dsn = settings.resolved_database_dsn()
     if not is_postgres_dsn(dsn):
         ensure_parent_dir(normalize_sqlite_path(dsn))
@@ -243,6 +251,8 @@ def create_app_from_env(
         oauth_metadata=oauth_metadata,
         webhook_hmac_secret=settings.webhook_hmac_secret,
         allow_private_targets=settings.allow_private_targets,
+        db_pool_min_size=settings.db_pool_min_size,
+        db_pool_max_size=settings.db_pool_max_size,
     )
     app.state.settings = settings
     return app

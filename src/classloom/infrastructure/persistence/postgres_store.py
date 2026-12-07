@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
+from core_ledger.infrastructure.migrations import Migration, apply_postgres_migrations
+
 from classloom.domain.entities import EvalRunReport, EvalSuite
 from classloom.infrastructure.persistence.postgres_connection import (
     PostgresConnectionPool,
@@ -55,6 +57,29 @@ _PG_SCHEMA_STATEMENTS: tuple[str, ...] = (
 )
 
 
+_PG_STORE_MIGRATIONS: tuple[Migration, ...] = (
+    Migration(
+        version=1,
+        name="initial_classloom_schema",
+        statements=_PG_SCHEMA_STATEMENTS,
+    ),
+    Migration(
+        version=2,
+        name="classloom_production_indexes",
+        statements=(
+            """
+            CREATE INDEX IF NOT EXISTS idx_eval_runs_suite_agent_created
+                ON eval_runs (suite_id, agent_id, created_at)
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_incidents_agent_source
+                ON incidents (agent_id, source_system)
+            """,
+        ),
+    ),
+)
+
+
 class PostgresClassloomStore:
     """Thread-safe PostgreSQL store implementing ClassloomRepository."""
 
@@ -64,6 +89,8 @@ class PostgresClassloomStore:
         *,
         conn: Any | None = None,
         pool: PostgresConnectionPool | None = None,
+        pool_min_size: int = 1,
+        pool_max_size: int = 10,
     ) -> None:
         if conn is None and pool is None and not dsn:
             raise ValueError("Provide a PostgreSQL DSN, pool, or an explicit DB-API connection")
@@ -71,12 +98,17 @@ class PostgresClassloomStore:
         self._direct_lock = threading.RLock()
         self._direct_conn = conn
         self._pool = (
-            pool if pool is not None else (PostgresConnectionPool(dsn) if conn is None else None)
+            pool
+            if pool is not None
+            else (
+                PostgresConnectionPool(dsn, min_size=pool_min_size, max_size=pool_max_size)
+                if conn is None
+                else None
+            )
         )
         self._owns_pool = conn is None and pool is None
         with self._borrow_conn() as active:
-            for stmt in _PG_SCHEMA_STATEMENTS:
-                pg_execute(active, stmt)
+            apply_postgres_migrations(active, _PG_STORE_MIGRATIONS, scope="classloom_store")
 
     @contextmanager
     def _borrow_conn(self) -> Iterator[Any]:

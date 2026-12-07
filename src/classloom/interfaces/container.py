@@ -48,7 +48,9 @@ class ClassloomContainer:
         close_rev = getattr(self.revocation_store, "close", None)
         if callable(close_rev):
             close_rev()
-        self.store.close()
+        close_store = getattr(self.store, "close", None)
+        if callable(close_store):
+            close_store()
 
 
 def _seed_suites_dir(
@@ -79,10 +81,14 @@ def build_container(
     default_agent_id: str = "unknown",
     revocation_store: RevocationStore | None = None,
     allow_private_targets: bool = True,
+    db_pool_min_size: int = 1,
+    db_pool_max_size: int = 10,
 ) -> ClassloomContainer:
     """Instantiate SQLite or PostgreSQL adapters, seed suites, and wire ClassloomService."""
     dsn = database_url if database_url is not None else db_path
-    store = create_classloom_store(dsn)
+    store = create_classloom_store(
+        dsn, pool_min_size=db_pool_min_size, pool_max_size=db_pool_max_size
+    )
     a2a_store = create_task_store(dsn)
     resolved_revocation = revocation_store or create_revocation_store(dsn)
     serializer = YamlSuiteSerializer()

@@ -79,6 +79,9 @@ def _first_nonempty(raw: Mapping[str, str], *keys: str) -> str | None:
 
 def _load_hardening_env(raw: Mapping[str, str], *, prefix: str) -> dict[str, object]:
     out: dict[str, object] = {}
+    env_raw = _first_nonempty(raw, f"{prefix}_ENV", "AGENT_SUITE_ENV")
+    if env_raw is not None:
+        out["environment"] = env_raw.lower()
     req_raw = _first_nonempty(raw, f"{prefix}_REQUIRE_AUTH", "AGENT_SUITE_REQUIRE_AUTH")
     if req_raw is not None:
         out["auth_require"] = _parse_bool(req_raw)
@@ -93,6 +96,8 @@ def _load_hardening_env(raw: Mapping[str, str], *, prefix: str) -> dict[str, obj
     allow_priv = _first_nonempty(raw, f"{prefix}_ALLOW_PRIVATE_TARGETS")
     if allow_priv is not None:
         out["allow_private_targets"] = _parse_bool(allow_priv)
+    elif out.get("environment") in {"production", "prod"}:
+        out["allow_private_targets"] = False
 
     opt_map = (
         (
@@ -110,6 +115,8 @@ def _load_hardening_env(raw: Mapping[str, str], *, prefix: str) -> dict[str, obj
             "AGENT_SUITE_WEBHOOK_HMAC_SECRET",
         ),
         ("workers", f"{prefix}_WORKERS", "AGENT_SUITE_WORKERS"),
+        ("db_pool_min_size", f"{prefix}_DB_POOL_MIN_SIZE", "AGENT_SUITE_DB_POOL_MIN_SIZE"),
+        ("db_pool_max_size", f"{prefix}_DB_POOL_MAX_SIZE", "AGENT_SUITE_DB_POOL_MAX_SIZE"),
     )
     for field_name, specific_key, shared_key in opt_map:
         val = _first_nonempty(raw, specific_key, shared_key)
@@ -146,6 +153,9 @@ class ClassloomSettings(BaseModel):
     log_json: bool = False
     webhook_hmac_secret: str | None = None
     workers: int = Field(default=1, ge=1, le=64)
+    environment: str = "development"
+    db_pool_min_size: int = Field(default=1, ge=1, le=64)
+    db_pool_max_size: int = Field(default=10, ge=1, le=128)
 
     def resolved_base_url(self) -> str:
         """Return explicit base_url or construct http://<host>:<port>."""
@@ -154,6 +164,30 @@ class ClassloomSettings(BaseModel):
     def resolved_database_dsn(self) -> str:
         """Return explicit database_url (PostgreSQL/SQLite URI) or fallback db_path."""
         return self.database_url or self.db_path
+
+    def validate_runtime_security(self) -> None:
+        """Validate fail-closed runtime and production configuration requirements."""
+        if self.db_pool_max_size < self.db_pool_min_size:
+            raise ValueError("db_pool_max_size must be >= db_pool_min_size")
+        has_auth = bool(self.auth_api_keys or self.auth_jwt_public_key_path or self.api_key)
+        if self.auth_require and not has_auth:
+            raise ValueError(
+                "Authentication is required (CLASSLOOM_REQUIRE_AUTH=true), "
+                "but no API keys or JWT public key path are configured."
+            )
+        if self.environment.strip().lower() not in {"production", "prod"}:
+            return
+        if not (self.auth_require or has_auth):
+            raise ValueError(
+                "Production mode requires authentication "
+                "(set CLASSLOOM_REQUIRE_AUTH=true with API keys or JWT public key)."
+            )
+        pg_prefixes = ("postgresql://", "postgres://", "postgresql+psycopg://")
+        if not self.resolved_database_dsn().strip().lower().startswith(pg_prefixes):
+            raise ValueError(
+                "Production mode requires a PostgreSQL DATABASE_URL "
+                "(SQLite/:memory: is not allowed)."
+            )
 
     @classmethod
     def from_env(

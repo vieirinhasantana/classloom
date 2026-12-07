@@ -1,5 +1,6 @@
 """classloom-oss package."""
 
+from classloom._version import __version__
 from classloom.application.eval_runner import EvalRunner
 from classloom.application.service import ClassloomService
 from classloom.domain.entities import (
@@ -31,6 +32,7 @@ from classloom.interfaces.app import create_app, create_app_from_env
 from classloom.interfaces.container import build_container
 
 __all__ = [
+    "__version__",
     "A2ATargetAdapter",
     "CaseAttemptResult",
     "CaseSummary",

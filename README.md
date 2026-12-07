@@ -86,7 +86,13 @@ export DATABASE_URL="postgresql://classloom:classloom@localhost:5432/classloom"
 uv run python -m classloom
 ```
 
-## Docker
+## Docker & Production Deployment
+
+Optionally generate a persistent ML-DSA-65 attestation signing keypair:
+
+```bash
+uv run classloom keygen --private-out ./secrets/signing.pem
+```
 
 Slim multi-stage image (`python:3.12-slim`), non-root user, data in `/data`, suites in `/suites`:
 
@@ -96,6 +102,8 @@ POSTGRES_PASSWORD=secret CLASSLOOM_AUTH_API_KEYS=cl-prod-key \
   docker compose -f docker-compose.prod.yml up -d --build  # Production (PostgreSQL + auth + workers)
 ```
 
+Production guardrails (`CLASSLOOM_ENV=production`) fail closed unless PostgreSQL `DATABASE_URL` and authentication (`CLASSLOOM_REQUIRE_AUTH=true` + API keys or JWT public key) are configured, and default `CLASSLOOM_ALLOW_PRIVATE_TARGETS` to `false` for SSRF safety. Configure Kubernetes/load-balancer probes against `/health`, `/ready`, and `/metrics`.
+
 ## Architecture
 
 Clean Architecture: `interfaces → application / infrastructure → domain`. See [ARCHITECTURE.md](ARCHITECTURE.md) and [AGENTS.md](AGENTS.md).
@@ -104,6 +112,7 @@ Clean Architecture: `interfaces → application / infrastructure → domain`. Se
 
 ```bash
 uv run ruff check src tests
+uv run mypy
 uv run pytest -v
 ```
 
