@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.jpg" alt="Classloom logo" width="240" />
+</p>
+
 # Classloom
 
 [![CI](https://github.com/vieirinhasantana/classloom/actions/workflows/ci.yml/badge.svg)](https://github.com/vieirinhasantana/classloom/actions/workflows/ci.yml)
