@@ -49,7 +49,7 @@ def register_mcp_tools(mcp: DualTransportMCPServer, service: ClassloomService) -
         expected_agent_id: str | None = None,
         expected_card_hash: str | None = None,
     ) -> dict[str, Any]:
-        """Verify authenticity, level, and revocation status of an Ed25519 trust badge."""
+        """Verify authenticity, level, and revocation status of an ML-DSA-65 trust badge."""
         return service.verify_badge(
             token,
             public_key=public_key_pem,

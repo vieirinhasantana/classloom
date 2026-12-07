@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 from core_a2a import A2AServer, TaskEnvelope, TaskRecord
-from core_auth import Ed25519KeyPair, TrustAttestationPayload, sign_attestation
+from core_auth import MLDSAKeyPair, TrustAttestationPayload, sign_attestation
 from fastapi import FastAPI
 
 from classloom import ClassloomSettings, create_app_from_env
@@ -27,7 +27,7 @@ def _build_ok_target() -> FastAPI:
 
 
 async def test_classloom_settings_wiring_suites_dir_runs_and_badges(tmp_path: Path) -> None:
-    keys = Ed25519KeyPair.generate()
+    keys = MLDSAKeyPair.generate()
     pub_pem = tmp_path / "trusted.pub.pem"
     pub_pem.write_text(keys.public_pem(), encoding="utf-8")
 

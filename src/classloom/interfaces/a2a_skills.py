@@ -39,7 +39,7 @@ def register_a2a_skills(a2a: A2AServer, service: ClassloomService) -> None:
     @a2a.skill(
         id="verify-badge",
         name="Verify Trust Badge",
-        description="Verify an Ed25519 trust attestation JWT.",
+        description="Verify a post-quantum ML-DSA-65 trust attestation JWT.",
     )
     async def verify_badge_skill(envelope: TaskEnvelope, task: TaskRecord) -> dict[str, Any]:
         return service.verify_badge(

@@ -1,7 +1,7 @@
 # AGENTS.md — `classloom` Guide for Coding Agents
 
 ## 1. Purpose & Core Consumption
-`classloom` is the standalone Open Source evaluation runner, competency skill-pack server, Ed25519 trust badge verifier, and incident regression-case converter (`agent-suite-classloom`). It consumes `agent-suite-oss>=0.1.0` from PyPI (`core_auth`, `core_a2a`, `core_mcp`).
+`classloom` is the standalone Open Source evaluation runner, competency skill-pack server, post-quantum ML-DSA-65 trust badge verifier, and incident regression-case converter (`agent-suite-classloom`). It consumes `agent-suite-oss>=0.2.0` from PyPI (`core_auth`, `core_a2a`, `core_mcp`).
 
 ## 2. Clean Architecture Folder Map (`src/classloom/`)
 Dependencies point strictly **inward**: `interfaces -> application / infrastructure -> domain`.
@@ -40,8 +40,8 @@ Dependencies point strictly **inward**: `interfaces -> application / infrastruct
 - **New MCP tool, A2A skill, or REST endpoint:** add to `interfaces/mcp_tools.py`, `interfaces/a2a_skills.py`, or `interfaces/http_routes.py`.
 
 ## 4. Non-Negotiable Rules
-1. Keep `agent-suite-oss>=0.1.0` pointed at PyPI in `pyproject.toml` (never import `perkfold` or `huntline`).
-2. Preserve `http`/`https` scheme validation in `A2ATargetAdapter.invoke()` and Ed25519 + revocation checks in `BadgeVerificationUseCase`.
+1. Keep `agent-suite-oss>=0.2.0` pointed at PyPI in `pyproject.toml` (never import `perkfold` or `huntline`).
+2. Preserve `http`/`https` scheme validation in `A2ATargetAdapter.invoke()` and ML-DSA-65 + revocation checks in `BadgeVerificationUseCase`.
 3. `tests/unit/test_architecture.py` enforces layer import direction; Ruff enforces `E, W, F, I, N, UP, B, SIM, C90` (`max-complexity = 12`).
 
 ## 5. Verification Commands

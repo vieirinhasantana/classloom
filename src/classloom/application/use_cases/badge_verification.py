@@ -1,4 +1,4 @@
-"""Ed25519 trust attestation badge verification use case."""
+"""Post-quantum ML-DSA-65 trust attestation badge verification use case."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from core_auth import AuthVerificationError, PublicKeyInput, verify_attestation
 
 
 class BadgeVerificationUseCase:
-    """Verifies Ed25519 trust badges against configured keys and revocation list."""
+    """Verifies post-quantum ML-DSA-65 trust badges against configured keys and revocation list."""
 
     def __init__(
         self,

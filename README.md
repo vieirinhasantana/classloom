@@ -4,7 +4,7 @@
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-111111.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-111111.svg)](LICENSE)
 
-**Evaluation and trust for AI agents.** Classloom is an open-source MCP + A2A server that runs deterministic test suites against agents, serves skill packs, verifies Ed25519 trust badges and turns production failures into regression tests.
+**Evaluation and trust for AI agents.** Classloom is an open-source MCP + A2A server that runs deterministic test suites against agents, serves skill packs, verifies post-quantum ML-DSA-65 (FIPS 204) trust badges and turns production failures into regression tests.
 
 Built on [`agent-suite-oss`](https://pypi.org/project/agent-suite-oss/).
 
@@ -14,7 +14,7 @@ Built on [`agent-suite-oss`](https://pypi.org/project/agent-suite-oss/).
 - **Reliability scoring**: each case runs `runs_per_case` times and yields a pass rate and overall score against a `pass_threshold`.
 - **Built-in suites**: `safe-spend-agent-v1`, `security-prompt-injection-v1`, `tool-use-reliability-v1`, plus any `*.yaml` in `CLASSLOOM_SUITES_DIR`.
 - **Skill packs**: rubrics and few-shot examples (`prompt-injection-defense`, `budget-awareness`, `tool-use-reliability`).
-- **Trust badges**: verify Ed25519-signed attestations with level, agent, card-hash and revocation checks.
+- **Trust badges**: verify post-quantum ML-DSA-65 attestations with level, agent, card-hash and revocation checks.
 - **Incident → regression**: convert an anonymized failure trace into a YAML test case and append it to a suite.
 - **Dual protocol**: MCP (stdio / Streamable HTTP at `/mcp`) and A2A (`/.well-known/agent-card.json`, `/a2a/tasks`).
 - **SQLite by default, PostgreSQL by configuration** — no code changes.

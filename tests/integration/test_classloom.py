@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 from core_a2a import A2AServer, TaskEnvelope, TaskRecord
-from core_auth import Ed25519KeyPair, TrustAttestationPayload, sign_attestation
+from core_auth import MLDSAKeyPair, TrustAttestationPayload, sign_attestation
 from fastapi import FastAPI
 
 from classloom import ClassloomService, create_app, load_suite_yaml
@@ -46,7 +46,7 @@ def _build_target_agent_app(*, vulnerable: bool = False) -> FastAPI:
 
 
 async def test_classloom_oss_eval_runs_skill_packs_badges_and_incidents() -> None:
-    keys = Ed25519KeyPair.generate()
+    keys = MLDSAKeyPair.generate()
     safe_target = _build_target_agent_app(vulnerable=False)
     vuln_target = _build_target_agent_app(vulnerable=True)
 

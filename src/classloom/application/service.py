@@ -28,7 +28,7 @@ from classloom.domain.ports import (
 
 
 class ClassloomService:
-    """Manages local YAML eval suites, skill packs, Ed25519 badge verification, and incidents."""
+    """Manages local YAML eval suites, skill packs, ML-DSA-65 badge verification, and incidents."""
 
     def __init__(
         self,
