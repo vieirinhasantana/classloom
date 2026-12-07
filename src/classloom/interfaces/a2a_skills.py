@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from core_a2a import A2AServer, TaskEnvelope, TaskRecord
@@ -34,7 +35,8 @@ def register_a2a_skills(a2a: A2AServer, service: ClassloomService) -> None:
         description="Fetch reference instructions and rubrics for a skill pack.",
     )
     async def get_skill_pack_skill(envelope: TaskEnvelope, task: TaskRecord) -> dict[str, Any]:
-        return service.get_skill_pack(str(envelope.input["pack_id"])).model_dump(mode="json")
+        pack = await asyncio.to_thread(service.get_skill_pack, str(envelope.input["pack_id"]))
+        return pack.model_dump(mode="json")
 
     @a2a.skill(
         id="verify-badge",
@@ -42,7 +44,8 @@ def register_a2a_skills(a2a: A2AServer, service: ClassloomService) -> None:
         description="Verify a post-quantum ML-DSA-65 trust attestation JWT.",
     )
     async def verify_badge_skill(envelope: TaskEnvelope, task: TaskRecord) -> dict[str, Any]:
-        return service.verify_badge(
+        return await asyncio.to_thread(
+            service.verify_badge,
             str(envelope.input["token"]),
             public_key=envelope.input.get("public_key_pem"),
             required_level=envelope.input.get("required_level"),
@@ -56,9 +59,11 @@ def register_a2a_skills(a2a: A2AServer, service: ClassloomService) -> None:
         description="Convert a production failure trace into a YAML regression test case.",
     )
     async def submit_incident_skill(envelope: TaskEnvelope, task: TaskRecord) -> dict[str, Any]:
-        return service.submit_incident(
+        res = await asyncio.to_thread(
+            service.submit_incident,
             agent_id=str(envelope.input.get("agent_id", envelope.caller_agent_id)),
             source_system=str(envelope.input["source_system"]),
             raw_trace=dict(envelope.input["raw_trace"]),
             suite_id=envelope.input.get("suite_id"),
-        ).model_dump(mode="json")
+        )
+        return res.model_dump(mode="json")

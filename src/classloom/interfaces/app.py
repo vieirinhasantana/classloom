@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from core_a2a import A2AServer
+from core_a2a import A2AServer, A2ATokenVerifier, build_a2a_token_verifier
 from core_auth import PublicKeyInput
-from core_mcp import DualTransportMCPServer, create_dual_protocol_app
+from core_mcp import (
+    DualTransportMCPServer,
+    TokenVerifier,
+    build_mcp_token_verifier,
+    create_dual_protocol_app,
+)
 from fastapi import FastAPI
 
 from classloom.infrastructure.config import ClassloomSettings, ensure_parent_dir
@@ -16,6 +23,43 @@ from classloom.interfaces.a2a_skills import register_a2a_skills
 from classloom.interfaces.container import build_container
 from classloom.interfaces.http_routes import build_oss_router
 from classloom.interfaces.mcp_tools import register_mcp_tools
+
+
+def _read_optional_pem(path_str: str | None) -> str | None:
+    if not path_str:
+        return None
+    file_path = Path(path_str)
+    return file_path.read_text(encoding="utf-8") if file_path.is_file() else None
+
+
+def _build_env_verifiers(
+    settings: ClassloomSettings,
+) -> tuple[TokenVerifier | None, A2ATokenVerifier | None, bool]:
+    api_keys = list(settings.auth_api_keys)
+    if (
+        settings.auth_require
+        and not api_keys
+        and not settings.auth_jwt_public_key_path
+        and settings.api_key
+    ):
+        api_keys = [settings.api_key]
+    jwt_pub = _read_optional_pem(settings.auth_jwt_public_key_path)
+    effective_require_auth = bool(settings.auth_require or api_keys or jwt_pub)
+    mcp_verifier = build_mcp_token_verifier(
+        api_keys=api_keys,
+        jwt_public_key=jwt_pub,
+        jwt_issuer=settings.auth_jwt_issuer,
+        jwt_audience=settings.auth_jwt_audience,
+        default_agent_id=settings.agent_id,
+        default_org_id=settings.org_id,
+    )
+    a2a_verifier = build_a2a_token_verifier(
+        api_keys=api_keys,
+        jwt_public_key=jwt_pub,
+        jwt_issuer=settings.auth_jwt_issuer,
+        jwt_audience=settings.auth_jwt_audience,
+    )
+    return mcp_verifier, a2a_verifier, effective_require_auth
 
 
 def create_app(
@@ -30,6 +74,12 @@ def create_app(
     default_runs_per_case: int = 3,
     default_org_id: str = "local",
     default_agent_id: str = "unknown",
+    mcp_token_verifier: TokenVerifier | None = None,
+    a2a_auth_verifier: A2ATokenVerifier | None = None,
+    require_auth: bool = False,
+    cors_allow_origins: Sequence[str] = (),
+    rate_limit_rpm: int | None = None,
+    max_request_body_bytes: int | None = 1_048_576,
 ) -> FastAPI:
     """Create a standalone Classloom OSS dual-protocol (MCP + A2A) FastAPI app."""
     container = build_container(
@@ -47,6 +97,9 @@ def create_app(
     mcp = DualTransportMCPServer(
         "classloom-oss",
         instructions="Classloom OSS local agent evaluation runner, skill packs, and verification.",
+        token_verifier=mcp_token_verifier,
+        require_auth=require_auth,
+        protected_paths=("/mcp", "/oss"),
     )
     register_mcp_tools(mcp, container.service)
 
@@ -56,6 +109,9 @@ def create_app(
         url=f"{base_url.rstrip('/')}/a2a",
         version="0.1.0",
         auth_schemes=["bearer"],
+        store=container.a2a_store,
+        auth_verifier=a2a_auth_verifier,
+        require_auth=require_auth,
     )
     register_a2a_skills(a2a, container.service)
 
@@ -66,9 +122,28 @@ def create_app(
         mcp_server=mcp,
         a2a_router=a2a.create_router(),
         extra_routers=[oss_router],
+        readiness_checks={"database": container.check_readiness},
+        cors_allow_origins=cors_allow_origins,
+        rate_limit_rpm=rate_limit_rpm,
+        max_request_body_bytes=max_request_body_bytes,
     )
+    orig_lifespan = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def _managed_lifespan(target_app: FastAPI) -> AsyncIterator[None]:
+        async with orig_lifespan(target_app):
+            try:
+                yield
+            finally:
+                aclose_a2a = getattr(a2a, "aclose", None)
+                if callable(aclose_a2a):
+                    await aclose_a2a()
+                await container.aclose()
+
+    app.router.lifespan_context = _managed_lifespan
     app.state.container = container
     app.state.store = container.store
+    app.state.a2a_store = container.a2a_store
     app.state.service = container.service
     app.state.mcp = mcp
     app.state.a2a = a2a
@@ -87,11 +162,11 @@ def create_app_from_env(
         ensure_parent_dir(normalize_sqlite_path(dsn))
 
     trusted_keys: list[PublicKeyInput] = []
-    if settings.trusted_public_key_path:
-        key_file = Path(settings.trusted_public_key_path)
-        if key_file.is_file():
-            trusted_keys.append(key_file.read_text(encoding="utf-8"))
+    trusted_pem = _read_optional_pem(settings.trusted_public_key_path)
+    if trusted_pem is not None:
+        trusted_keys.append(trusted_pem)
 
+    mcp_verifier, a2a_verifier, require_auth = _build_env_verifiers(settings)
     app = create_app(
         base_url=settings.resolved_base_url(),
         db_path=dsn,
@@ -103,6 +178,12 @@ def create_app_from_env(
         default_runs_per_case=settings.runs_per_case,
         default_org_id=settings.org_id,
         default_agent_id=settings.agent_id,
+        mcp_token_verifier=mcp_verifier,
+        a2a_auth_verifier=a2a_verifier,
+        require_auth=require_auth,
+        cors_allow_origins=settings.cors_allow_origins,
+        rate_limit_rpm=settings.rate_limit_rpm,
+        max_request_body_bytes=settings.max_request_body_bytes,
     )
     app.state.settings = settings
     return app

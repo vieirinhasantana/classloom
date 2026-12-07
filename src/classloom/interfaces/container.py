@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
+from core_a2a import TaskStore, create_task_store
 from core_auth import PublicKeyInput
 
 from classloom.application.service import ClassloomService
@@ -26,10 +27,24 @@ class ClassloomContainer:
     """Holds wired infrastructure and application dependencies."""
 
     store: ClassloomRepository
+    a2a_store: TaskStore
     serializer: YamlSuiteSerializer
     catalog: InMemorySkillPackCatalog
     adapter: A2ATargetAdapter
     service: ClassloomService
+
+    def check_readiness(self) -> bool:
+        """Check backing database connectivity for /ready health probes."""
+        ping = getattr(self.store, "ping", None)
+        return bool(ping()) if callable(ping) else True
+
+    async def aclose(self) -> None:
+        """Close pooled HTTP target adapter and persistence store."""
+        await self.adapter.aclose()
+        close_a2a = getattr(self.a2a_store, "close", None)
+        if callable(close_a2a):
+            close_a2a()
+        self.store.close()
 
 
 def _seed_suites_dir(
@@ -61,6 +76,7 @@ def build_container(
     """Instantiate SQLite or PostgreSQL adapters, seed suites, and wire ClassloomService."""
     dsn = database_url if database_url is not None else db_path
     store = create_classloom_store(dsn)
+    a2a_store = create_task_store(dsn)
     serializer = YamlSuiteSerializer()
     catalog = InMemorySkillPackCatalog()
     adapter = A2ATargetAdapter(transport=http_transport)
@@ -83,6 +99,7 @@ def build_container(
     )
     return ClassloomContainer(
         store=store,
+        a2a_store=a2a_store,
         serializer=serializer,
         catalog=catalog,
         adapter=adapter,

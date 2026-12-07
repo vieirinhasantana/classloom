@@ -80,6 +80,7 @@ class ClassloomService:
         agent_id: str | None = None,
         model_name: str = "local",
         adapter: TargetAdapter | None = None,
+        max_concurrency: int | None = None,
     ) -> EvalRunReport:
         return await self._evaluations.run_eval(
             target_agent_url=target_agent_url,
@@ -89,6 +90,7 @@ class ClassloomService:
             agent_id=agent_id,
             model_name=model_name,
             adapter=adapter,
+            max_concurrency=max_concurrency,
         )
 
     def get_skill_pack(self, pack_id: str) -> SkillPack:

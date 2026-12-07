@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 from classloom.application.eval_runner import EvalRunner
@@ -45,8 +46,9 @@ class EvaluationUseCases:
         agent_id: str | None = None,
         model_name: str = "local",
         adapter: TargetAdapter | None = None,
+        max_concurrency: int | None = None,
     ) -> EvalRunReport:
-        suite = self._store.get_suite(suite_id)
+        suite = await asyncio.to_thread(self._store.get_suite, suite_id)
         if suite is None:
             raise KeyError(f"Eval suite {suite_id!r} not found")
         resolved_runs = (
@@ -57,8 +59,10 @@ class EvaluationUseCases:
             target_agent_url=target_agent_url,
             runs_per_case=resolved_runs,
             adapter=adapter,
+            max_concurrency=max_concurrency,
         )
-        self._store.save_eval_run(
+        await asyncio.to_thread(
+            self._store.save_eval_run,
             report,
             org_id=org_id or self._default_org_id,
             agent_id=agent_id or self._default_agent_id,

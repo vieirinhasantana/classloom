@@ -1,15 +1,17 @@
-"""PostgreSQL repository adapter implementing ClassloomRepository."""
+"""Thread-safe PostgreSQL repository adapter with lock-free connection pooling."""
 
 from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
 from classloom.domain.entities import EvalRunReport, EvalSuite
 from classloom.infrastructure.persistence.postgres_connection import (
-    connect_postgres,
+    PostgresConnectionPool,
     pg_execute,
     pg_fetchall,
     pg_fetchone,
@@ -56,20 +58,40 @@ _PG_SCHEMA_STATEMENTS: tuple[str, ...] = (
 class PostgresClassloomStore:
     """Thread-safe PostgreSQL store implementing ClassloomRepository."""
 
-    def __init__(self, dsn: str = "", *, conn: Any | None = None) -> None:
-        if conn is None and not dsn:
-            raise ValueError("Provide a PostgreSQL DSN or an explicit DB-API connection")
+    def __init__(
+        self,
+        dsn: str = "",
+        *,
+        conn: Any | None = None,
+        pool: PostgresConnectionPool | None = None,
+    ) -> None:
+        if conn is None and pool is None and not dsn:
+            raise ValueError("Provide a PostgreSQL DSN, pool, or an explicit DB-API connection")
         self._dsn = dsn
-        self._lock = threading.RLock()
-        self._conn = conn if conn is not None else connect_postgres(dsn)
-        with self._lock:
+        self._direct_lock = threading.RLock()
+        self._direct_conn = conn
+        self._pool = (
+            pool if pool is not None else (PostgresConnectionPool(dsn) if conn is None else None)
+        )
+        self._owns_pool = conn is None and pool is None
+        with self._borrow_conn() as active:
             for stmt in _PG_SCHEMA_STATEMENTS:
-                pg_execute(self._conn, stmt)
+                pg_execute(active, stmt)
+
+    @contextmanager
+    def _borrow_conn(self) -> Iterator[Any]:
+        if self._direct_conn is not None:
+            with self._direct_lock:
+                yield self._direct_conn
+            return
+        assert self._pool is not None
+        with self._pool.connection() as pooled:
+            yield pooled
 
     def upsert_suite(self, suite: EvalSuite, yaml_spec: str) -> None:
-        with self._lock:
+        with self._borrow_conn() as conn:
             pg_execute(
-                self._conn,
+                conn,
                 """
                 INSERT INTO suites (id, slug, domain, visibility, yaml_spec, pass_threshold)
                 VALUES (%s, %s, %s, %s, %s, %s)
@@ -88,18 +110,18 @@ class PostgresClassloomStore:
             )
 
     def get_suite(self, suite_id: str) -> EvalSuite | None:
-        with self._lock:
+        with self._borrow_conn() as conn:
             row = pg_fetchone(
-                self._conn,
+                conn,
                 "SELECT yaml_spec FROM suites WHERE id = %s OR slug = %s",
                 (suite_id, suite_id),
             )
             return load_suite_yaml(row["yaml_spec"]) if row is not None else None
 
     def get_suite_yaml(self, suite_id: str) -> str | None:
-        with self._lock:
+        with self._borrow_conn() as conn:
             row = pg_fetchone(
-                self._conn,
+                conn,
                 "SELECT yaml_spec FROM suites WHERE id = %s OR slug = %s",
                 (suite_id, suite_id),
             )
@@ -113,9 +135,9 @@ class PostgresClassloomStore:
         agent_id: str = "unknown",
         model_name: str = "local",
     ) -> None:
-        with self._lock:
+        with self._borrow_conn() as conn:
             pg_execute(
-                self._conn,
+                conn,
                 """
                 INSERT INTO eval_runs (
                     id, org_id, agent_id, model_name, suite_id, score, passed,
@@ -136,16 +158,16 @@ class PostgresClassloomStore:
             )
 
     def list_eval_runs(self, *, suite_id: str | None = None) -> list[EvalRunReport]:
-        with self._lock:
+        with self._borrow_conn() as conn:
             if suite_id is not None:
                 rows = pg_fetchall(
-                    self._conn,
+                    conn,
                     "SELECT trace_json FROM eval_runs WHERE suite_id = %s ORDER BY created_at DESC",
                     (suite_id,),
                 )
             else:
                 rows = pg_fetchall(
-                    self._conn,
+                    conn,
                     "SELECT trace_json FROM eval_runs ORDER BY created_at DESC",
                 )
         return [EvalRunReport.model_validate_json(r["trace_json"]) for r in rows]
@@ -160,9 +182,9 @@ class PostgresClassloomStore:
         raw_trace: dict[str, object],
         converted_case_yaml: str,
     ) -> None:
-        with self._lock:
+        with self._borrow_conn() as conn:
             pg_execute(
-                self._conn,
+                conn,
                 """
                 INSERT INTO incidents (
                     id, org_id, agent_id, source_system, raw_trace_json, converted_case_yaml
@@ -179,14 +201,26 @@ class PostgresClassloomStore:
             )
 
     def list_incidents(self) -> list[dict[str, str]]:
-        with self._lock:
+        with self._borrow_conn() as conn:
             rows = pg_fetchall(
-                self._conn,
+                conn,
                 "SELECT id, agent_id, source_system, converted_case_yaml FROM incidents",
             )
         return [dict(r) for r in rows]
 
+    def ping(self) -> bool:
+        """Check PostgreSQL connection readiness with a lightweight SELECT 1 probe."""
+        try:
+            with self._borrow_conn() as conn:
+                pg_fetchone(conn, "SELECT 1 AS ok")
+            return True
+        except Exception:
+            return False
+
     def close(self) -> None:
-        with self._lock:
-            self._conn.close()
+        with self._direct_lock:
+            if self._direct_conn is not None:
+                self._direct_conn.close()
+            elif self._owns_pool and self._pool is not None:
+                self._pool.close()
             self._last_closed = datetime.now(UTC)

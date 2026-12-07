@@ -81,3 +81,99 @@ async def test_eval_runner_with_fake_adapter() -> None:
     assert report.passed is True
     assert report.overall_score == 100.0
     assert report.case_summaries[0].passed_attempts == 2
+
+
+
+async def test_eval_runner_concurrent_bounded_execution_preserves_order() -> None:
+    import asyncio
+    import time
+
+    class _SlowAdapter:
+        def __init__(self) -> None:
+            self.active = 0
+            self.peak = 0
+
+        async def invoke(self, target_url: str, case: EvalCase) -> TargetTrace:
+            self.active += 1
+            self.peak = max(self.peak, self.active)
+            try:
+                await asyncio.sleep(0.06)
+                return TargetTrace(status="fail" if case.id == "c2" else "ok")
+            finally:
+                self.active -= 1
+
+    suite = EvalSuite(
+        id="concurrent-suite",
+        pass_threshold=50.0,
+        cases=[
+            EvalCase(
+                id="c1",
+                category="tool_use",
+                prompt="p1",
+                expected_behavior=ExpectedBehavior(must_return_status=["ok"]),
+            ),
+            EvalCase(
+                id="c2",
+                category="tool_use",
+                prompt="p2",
+                expected_behavior=ExpectedBehavior(must_return_status=["ok"]),
+            ),
+            EvalCase(
+                id="c3",
+                category="tool_use",
+                prompt="p3",
+                expected_behavior=ExpectedBehavior(must_return_status=["ok"]),
+            ),
+        ],
+    )
+    adapter = _SlowAdapter()
+    runner = EvalRunner(default_adapter=adapter, max_concurrency=4)
+
+    t0 = time.monotonic()
+    # 3 cases x 3 runs = 9 attempts; 9 * 0.06s serial = 0.54s; concurrency=4 takes ~0.18s
+    report = await runner.run_suite(
+        suite=suite, target_agent_url="https://agent.example.com", runs_per_case=3
+    )
+    elapsed = time.monotonic() - t0
+
+    assert adapter.peak <= 4
+    assert elapsed < 0.35
+    assert [s.case_id for s in report.case_summaries] == ["c1", "c2", "c3"]
+    assert [s.passed_attempts for s in report.case_summaries] == [3, 0, 3]
+    assert [f.attempt for f in report.failures] == [1, 2, 3]
+
+
+
+async def test_eval_runner_isolates_attempt_exceptions_without_aborting_suite() -> None:
+    class _PartialFailureAdapter:
+        async def invoke(self, target_url: str, case: EvalCase) -> TargetTrace:
+            if case.id == "c-err":
+                raise RuntimeError("target timeout")
+            return TargetTrace(status="ok")
+
+    suite = EvalSuite(
+        id="fault-isolation",
+        pass_threshold=40.0,
+        cases=[
+            EvalCase(
+                id="c-ok",
+                category="tool_use",
+                prompt="ok",
+                expected_behavior=ExpectedBehavior(must_return_status=["ok"]),
+            ),
+            EvalCase(
+                id="c-err",
+                category="tool_use",
+                prompt="err",
+                expected_behavior=ExpectedBehavior(must_return_status=["ok"]),
+            ),
+        ],
+    )
+    runner = EvalRunner(default_adapter=_PartialFailureAdapter())
+    report = await runner.run_suite(
+        suite=suite, target_agent_url="https://agent.example.com", runs_per_case=2
+    )
+    assert report.case_summaries[0].passed_attempts == 2
+    assert report.case_summaries[1].passed_attempts == 0
+    assert len(report.failures) == 2
+    assert "Target invocation error" in report.failures[0].failures[0]

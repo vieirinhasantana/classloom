@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from core_mcp import DualTransportMCPServer, get_current_auth
@@ -37,12 +38,13 @@ def register_mcp_tools(mcp: DualTransportMCPServer, service: ClassloomService) -
         return report.model_dump(mode="json")
 
     @mcp.tool()
-    def classloom_get_skill_pack(pack_id: str) -> dict[str, Any]:
+    async def classloom_get_skill_pack(pack_id: str) -> dict[str, Any]:
         """Return instructions, rubrics, and few-shot examples for a competency pack."""
-        return service.get_skill_pack(pack_id).model_dump(mode="json")
+        pack = await asyncio.to_thread(service.get_skill_pack, pack_id)
+        return pack.model_dump(mode="json")
 
     @mcp.tool()
-    def classloom_verify_badge(
+    async def classloom_verify_badge(
         token: str,
         public_key_pem: str | None = None,
         required_level: str | None = None,
@@ -50,7 +52,8 @@ def register_mcp_tools(mcp: DualTransportMCPServer, service: ClassloomService) -
         expected_card_hash: str | None = None,
     ) -> dict[str, Any]:
         """Verify authenticity, level, and revocation status of an ML-DSA-65 trust badge."""
-        return service.verify_badge(
+        return await asyncio.to_thread(
+            service.verify_badge,
             token,
             public_key=public_key_pem,
             required_level=required_level,
@@ -59,16 +62,18 @@ def register_mcp_tools(mcp: DualTransportMCPServer, service: ClassloomService) -
         )
 
     @mcp.tool()
-    def classloom_submit_incident(
+    async def classloom_submit_incident(
         agent_id: str,
         source_system: str,
         raw_trace: dict[str, Any],
         suite_id: str | None = None,
     ) -> dict[str, Any]:
         """Convert an anonymized failure trace into a YAML regression test case."""
-        return service.submit_incident(
+        res = await asyncio.to_thread(
+            service.submit_incident,
             agent_id=agent_id,
             source_system=source_system,
             raw_trace=raw_trace,
             suite_id=suite_id,
-        ).model_dump(mode="json")
+        )
+        return res.model_dump(mode="json")

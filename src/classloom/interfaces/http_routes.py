@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -17,7 +18,7 @@ def build_oss_router(service: ClassloomService) -> APIRouter:
     @router.post("/suites")
     async def register_suite(body: RegisterSuiteBody) -> dict[str, Any]:
         try:
-            suite = service.register_suite_yaml(body.yaml_spec)
+            suite = await asyncio.to_thread(service.register_suite_yaml, body.yaml_spec)
             return suite.model_dump(mode="json")
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
