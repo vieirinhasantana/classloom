@@ -4,10 +4,18 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import Any
 
 from classloom.application.eval_runner import EvalRunner
 from classloom.domain.entities import EvalRunReport, EvalSuite
 from classloom.domain.ports import ClassloomRepository, SuiteSerializer, TargetAdapter
+
+
+def _find_run(runs: list[EvalRunReport], run_id: str) -> EvalRunReport:
+    for run in runs:
+        if run.run_id == run_id:
+            return run
+    raise KeyError(f"Eval run {run_id!r} not found")
 
 
 class EvaluationUseCases:
@@ -69,3 +77,39 @@ class EvaluationUseCases:
             model_name=model_name,
         )
         return report
+
+    def list_suites(self) -> list[EvalSuite]:
+        return self._store.list_suites()
+
+    def list_eval_runs(self, *, suite_id: str | None = None) -> list[EvalRunReport]:
+        return self._store.list_eval_runs(suite_id=suite_id)
+
+    def compare_eval_runs(
+        self, baseline_run_id: str, candidate_run_id: str
+    ) -> dict[str, Any]:
+        """Compute deterministic score delta and regressed/improved cases between two runs."""
+        runs = self._store.list_eval_runs()
+        baseline = _find_run(runs, baseline_run_id)
+        candidate = _find_run(runs, candidate_run_id)
+        base_map = {cs.case_id: cs.pass_rate for cs in baseline.case_summaries}
+        cand_map = {cs.case_id: cs.pass_rate for cs in candidate.case_summaries}
+
+        regressed_cases = [
+            cid for cid, rate in cand_map.items() if cid in base_map and rate < base_map[cid]
+        ]
+        improved_cases = [
+            cid for cid, rate in cand_map.items() if cid in base_map and rate > base_map[cid]
+        ]
+        score_delta = round(candidate.overall_score - baseline.overall_score, 2)
+        return {
+            "baseline_run_id": baseline.run_id,
+            "candidate_run_id": candidate.run_id,
+            "suite_id": candidate.suite_id,
+            "baseline_score": baseline.overall_score,
+            "candidate_score": candidate.overall_score,
+            "score_delta": score_delta,
+            "regressed_cases": sorted(regressed_cases),
+            "improved_cases": sorted(improved_cases),
+            "regressed": bool(regressed_cases)
+            or candidate.overall_score < baseline.overall_score,
+        }

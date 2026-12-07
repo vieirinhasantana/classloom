@@ -62,6 +62,45 @@ def register_mcp_tools(mcp: DualTransportMCPServer, service: ClassloomService) -
         )
 
     @mcp.tool()
+    async def classloom_issue_badge(
+        run_id: str,
+        agent_id: str,
+        agent_card_hash: str,
+        level: str = "verified-v1",
+        ttl_days: int = 30,
+    ) -> dict[str, Any]:
+        """Issue a signed ML-DSA-65 trust badge for a passing evaluation run."""
+        return await asyncio.to_thread(
+            service.issue_badge,
+            run_id=run_id,
+            agent_id=agent_id,
+            agent_card_hash=agent_card_hash,
+            level=level,
+            ttl_days=ttl_days,
+        )
+
+    @mcp.tool()
+    async def classloom_list_suites() -> list[dict[str, Any]]:
+        """List all registered evaluation suites."""
+        suites = await asyncio.to_thread(service.list_suites)
+        return [s.model_dump(mode="json") for s in suites]
+
+    @mcp.tool()
+    async def classloom_list_eval_runs(suite_id: str | None = None) -> list[dict[str, Any]]:
+        """List stored evaluation runs filtered by optional suite_id."""
+        runs = await asyncio.to_thread(service.list_eval_runs, suite_id=suite_id)
+        return [r.model_dump(mode="json") for r in runs]
+
+    @mcp.tool()
+    async def classloom_compare_eval_runs(
+        baseline_run_id: str, candidate_run_id: str
+    ) -> dict[str, Any]:
+        """Compare baseline and candidate eval runs for regression detection."""
+        return await asyncio.to_thread(
+            service.compare_eval_runs, baseline_run_id, candidate_run_id
+        )
+
+    @mcp.tool()
     async def classloom_submit_incident(
         agent_id: str,
         source_system: str,

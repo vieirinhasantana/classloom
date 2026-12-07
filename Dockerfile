@@ -43,6 +43,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     CLASSLOOM_HOST=0.0.0.0 \
     CLASSLOOM_PORT=8003 \
+    CLASSLOOM_WORKERS=1 \
     CLASSLOOM_DB_PATH=/data/classloom.db \
     CLASSLOOM_SUITES_DIR=/suites
 
@@ -50,6 +51,6 @@ USER appuser
 EXPOSE 8003
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import os, urllib.request; port = os.environ.get('CLASSLOOM_PORT', '8003'); urllib.request.urlopen(f'http://127.0.0.1:{port}/health', timeout=3)"]
+    CMD ["python", "-c", "import os, urllib.request; port = os.environ.get('CLASSLOOM_PORT', '8003'); urllib.request.urlopen(f'http://127.0.0.1:{port}/ready', timeout=3)"]
 
 CMD ["python", "-m", "classloom"]

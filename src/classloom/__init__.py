@@ -15,7 +15,11 @@ from classloom.domain.entities import (
 )
 from classloom.domain.evaluator import evaluate_trace
 from classloom.domain.ports import TargetAdapter
-from classloom.infrastructure.adapters.a2a_target_adapter import A2ATargetAdapter
+from classloom.infrastructure.adapters import (
+    A2ATargetAdapter,
+    CompositeTargetAdapter,
+    MCPTargetAdapter,
+)
 from classloom.infrastructure.config.settings import ClassloomSettings
 from classloom.infrastructure.persistence import (
     ClassloomStore,
@@ -33,12 +37,14 @@ __all__ = [
     "ClassloomService",
     "ClassloomSettings",
     "ClassloomStore",
+    "CompositeTargetAdapter",
     "EvalCase",
     "EvalRunReport",
     "EvalRunner",
     "EvalSuite",
     "ExpectedBehavior",
     "IncidentConversionResult",
+    "MCPTargetAdapter",
     "PostgresClassloomStore",
     "SkillPack",
     "TargetAdapter",

@@ -1,24 +1,81 @@
-"""Post-quantum ML-DSA-65 trust attestation badge verification use case."""
+"""Post-quantum ML-DSA-65 trust attestation badge issuance and verification use cases."""
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Collection
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from core_auth import AuthVerificationError, PublicKeyInput, verify_attestation
+from core_auth import (
+    AuthVerificationError,
+    MLDSAKeyPair,
+    PublicKeyInput,
+    RevocationStore,
+    TrustAttestationPayload,
+    sign_attestation,
+    verify_attestation,
+)
+
+from classloom.domain.entities import EvalRunReport
 
 
 class BadgeVerificationUseCase:
-    """Verifies post-quantum ML-DSA-65 trust badges against configured keys and revocation list."""
+    """Issues and verifies post-quantum ML-DSA-65 trust badges with revocation support."""
 
     def __init__(
         self,
         *,
         trusted_public_keys: list[PublicKeyInput] | None = None,
         revoked_badge_ids: set[str] | None = None,
+        signing_key: MLDSAKeyPair | None = None,
+        revocation_store: RevocationStore | None = None,
     ) -> None:
         self.trusted_public_keys: list[PublicKeyInput] = list(trusted_public_keys or [])
+        self.signing_key = signing_key
+        if signing_key is not None:
+            self.trusted_public_keys.append(signing_key.public_pem())
         self.revoked_badge_ids: set[str] = set(revoked_badge_ids or set())
+        self._revocation_store = revocation_store
+
+    def issue_badge(
+        self,
+        *,
+        run_report: EvalRunReport,
+        agent_id: str,
+        agent_card_hash: str,
+        level: str = "verified-v1",
+        ttl_days: int = 30,
+    ) -> dict[str, Any]:
+        """Sign a verifiable ML-DSA-65 trust attestation for a passing evaluation run."""
+        if self.signing_key is None:
+            raise RuntimeError("Badge signing key is not configured")
+        if not run_report.passed:
+            raise PermissionError("Cannot issue badge for a failed evaluation run")
+
+        now = datetime.now(UTC)
+        expires_at = now + timedelta(days=max(1, ttl_days))
+        attestation_id = f"att_{uuid.uuid4().hex[:12]}"
+        payload = TrustAttestationPayload(
+            attestation_id=attestation_id,
+            agent_id=agent_id,
+            agent_card_hash=agent_card_hash,
+            suite_id=run_report.suite_id,
+            level=level,
+            score=run_report.overall_score,
+            issued_at=now,
+            expires_at=expires_at,
+        )
+        token = sign_attestation(payload, self.signing_key)
+        return {
+            "attestation_id": attestation_id,
+            "token": token,
+            "agent_id": agent_id,
+            "suite_id": run_report.suite_id,
+            "level": level,
+            "score": run_report.overall_score,
+            "expires_at": expires_at.isoformat(),
+        }
 
     def verify_badge(
         self,
@@ -37,6 +94,8 @@ class BadgeVerificationUseCase:
             return {"valid": False, "error": "No trusted public key configured"}
 
         merged_revoked = set(self.revoked_badge_ids)
+        if self._revocation_store is not None:
+            merged_revoked.update(self._revocation_store.list_revoked())
         if revoked_ids is not None:
             merged_revoked.update(revoked_ids)
 

@@ -54,9 +54,9 @@ The target agent must expose an A2A `POST /a2a/tasks` endpoint; Classloom reads 
 
 | Protocol | Surface |
 | :--- | :--- |
-| MCP tools | `classloom_run_eval`, `classloom_get_skill_pack`, `classloom_verify_badge`, `classloom_submit_incident` |
-| A2A skills | `run-eval`, `get-skill-pack`, `verify-badge`, `submit-incident` |
-| REST | `POST /oss/suites`, `GET /health` |
+| MCP tools | `classloom_run_eval`, `classloom_get_skill_pack`, `classloom_issue_badge`, `classloom_verify_badge`, `classloom_list_suites`, `classloom_list_eval_runs`, `classloom_compare_eval_runs`, `classloom_submit_incident` |
+| A2A skills | `run-eval`, `get-skill-pack`, `issue-badge`, `verify-badge`, `submit-incident` |
+| REST & Ops | `GET/POST /oss/suites`, `GET /oss/runs`, `GET /oss/runs/compare`, `GET /oss/incidents`, `POST/GET /oss/revocations`, `GET /.well-known/jwks.json`, `GET /.well-known/oauth-protected-resource`, `GET /health`, `GET /ready`, `GET /metrics` |
 
 ## Configuration
 
@@ -71,8 +71,12 @@ Copy `.env.example` to `.env`. OS environment variables override `.env`.
 | `DATABASE_URL` / `CLASSLOOM_DATABASE_URL` | – | PostgreSQL DSN (takes precedence over SQLite) |
 | `CLASSLOOM_RUNS_PER_CASE` | `3` | Default attempts per case |
 | `CLASSLOOM_SUITES_DIR` | `./suites` | Folder of YAML suites loaded at startup |
-| `CLASSLOOM_TRUSTED_PUBLIC_KEY_PATH` | – | Public key (PEM) used to verify badges |
-| `CLASSLOOM_REVOKED_BADGE_IDS` | – | Comma-separated revoked attestation IDs |
+| `CLASSLOOM_TRUSTED_PUBLIC_KEY_PATH`, `CLASSLOOM_SIGNING_KEY_PATH` | – | PEM public key(s) for verification + ML-DSA-65 private key to sign badges & JWKS |
+| `CLASSLOOM_REVOKED_BADGE_IDS`, `CLASSLOOM_ALLOW_PRIVATE_TARGETS` | – / `true` | Comma-separated revoked badge IDs + SSRF toggle (`false` recommended in prod) |
+| `CLASSLOOM_REQUIRE_AUTH`, `CLASSLOOM_AUTH_API_KEYS` | `false` / – | Require Bearer JWT or `X-API-Key` on `/mcp`, `/a2a/*`, `/oss/*` |
+| `CLASSLOOM_AUTH_JWT_PUBLIC_KEY_PATH`, `CLASSLOOM_AUTH_JWT_ISSUER`, `CLASSLOOM_AUTH_JWT_AUDIENCE` | – | ML-DSA-65 JWT verification + OAuth resource metadata |
+| `CLASSLOOM_CORS_ORIGINS`, `CLASSLOOM_RATE_LIMIT_RPM`, `CLASSLOOM_MAX_BODY_BYTES` | – / – / `1048576` | Edge CORS, per-client rate limiting, and body cap |
+| `CLASSLOOM_WEBHOOK_HMAC_SECRET`, `CLASSLOOM_WORKERS`, `AGENT_SUITE_LOG_JSON` | – / `1` / `false` | Signed A2A webhooks, multi-worker Uvicorn, JSON logs |
 
 ## PostgreSQL
 
@@ -87,9 +91,9 @@ uv run python -m classloom
 Slim multi-stage image (`python:3.12-slim`), non-root user, data in `/data`, suites in `/suites`:
 
 ```bash
-docker compose up --build                       # SQLite
-DATABASE_URL=postgresql://classloom:classloom@postgres:5432/classloom \
-  docker compose --profile postgres up --build  # PostgreSQL
+docker compose up --build                       # SQLite (dev/local)
+POSTGRES_PASSWORD=secret CLASSLOOM_AUTH_API_KEYS=cl-prod-key \
+  docker compose -f docker-compose.prod.yml up -d --build  # Production (PostgreSQL + auth + workers)
 ```
 
 ## Architecture

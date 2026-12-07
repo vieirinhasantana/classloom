@@ -127,6 +127,11 @@ class PostgresClassloomStore:
             )
             return str(row["yaml_spec"]) if row is not None else None
 
+    def list_suites(self) -> list[EvalSuite]:
+        with self._borrow_conn() as conn:
+            rows = pg_fetchall(conn, "SELECT yaml_spec FROM suites ORDER BY id")
+        return [load_suite_yaml(r["yaml_spec"]) for r in rows]
+
     def save_eval_run(
         self,
         report: EvalRunReport,

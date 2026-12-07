@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
+import socket
 from types import TracebackType
 from urllib.parse import urlparse
 
@@ -11,11 +13,55 @@ import httpx
 from classloom.domain.entities import EvalCase, TargetTrace
 
 
+def _is_forbidden_ip(ip_str: str) -> bool:
+    ip = ipaddress.ip_address(ip_str)
+    return (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def validate_target_url(target_url: str, *, allow_private_hosts: bool = True) -> None:
+    """Validate target agent URL scheme and optionally enforce anti-SSRF host checks."""
+    parsed = urlparse(target_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(f"Unsupported target_agent_url: {target_url!r}")
+    if allow_private_hosts:
+        return
+
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        raise ValueError(f"Private target_agent_url host is not allowed: {host!r}")
+    try:
+        ipaddress.ip_address(host)
+        resolved = [host]
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            resolved = [str(info[4][0]) for info in infos]
+        except OSError as exc:
+            raise ValueError(f"Target DNS resolution failed for {host!r}: {exc}") from exc
+
+    for candidate_ip in resolved:
+        if _is_forbidden_ip(candidate_ip):
+            raise ValueError(f"Private target_agent_url host is not allowed: {candidate_ip!r}")
+
+
 class A2ATargetAdapter:
     """Invokes a target agent's A2A /a2a/tasks endpoint via pooled httpx connections."""
 
-    def __init__(self, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        allow_private_hosts: bool = True,
+    ) -> None:
         self._transport = transport
+        self._allow_private_hosts = allow_private_hosts
         self._client: httpx.AsyncClient | None = None
         self._client_loop: asyncio.AbstractEventLoop | None = None
 
@@ -49,9 +95,7 @@ class A2ATargetAdapter:
         self._client_loop = None
 
     async def invoke(self, target_url: str, case: EvalCase) -> TargetTrace:
-        parsed = urlparse(target_url)
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
-            raise ValueError(f"Unsupported target_agent_url: {target_url!r}")
+        validate_target_url(target_url, allow_private_hosts=self._allow_private_hosts)
         base = target_url.rstrip("/")
         endpoint = base if base.endswith("/a2a/tasks") else f"{base}/a2a/tasks"
 

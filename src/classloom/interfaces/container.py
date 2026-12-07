@@ -7,11 +7,11 @@ from pathlib import Path
 
 import httpx
 from core_a2a import TaskStore, create_task_store
-from core_auth import PublicKeyInput
+from core_auth import MLDSAKeyPair, PublicKeyInput, RevocationStore, create_revocation_store
 
 from classloom.application.service import ClassloomService
 from classloom.domain.ports import ClassloomRepository
-from classloom.infrastructure.adapters.a2a_target_adapter import A2ATargetAdapter
+from classloom.infrastructure.adapters import CompositeTargetAdapter
 from classloom.infrastructure.catalog.builtin_suites import (
     BUILTIN_SUITE_YAMLS,
     InMemorySkillPackCatalog,
@@ -28,9 +28,10 @@ class ClassloomContainer:
 
     store: ClassloomRepository
     a2a_store: TaskStore
+    revocation_store: RevocationStore
     serializer: YamlSuiteSerializer
     catalog: InMemorySkillPackCatalog
-    adapter: A2ATargetAdapter
+    adapter: CompositeTargetAdapter
     service: ClassloomService
 
     def check_readiness(self) -> bool:
@@ -44,6 +45,9 @@ class ClassloomContainer:
         close_a2a = getattr(self.a2a_store, "close", None)
         if callable(close_a2a):
             close_a2a()
+        close_rev = getattr(self.revocation_store, "close", None)
+        if callable(close_rev):
+            close_rev()
         self.store.close()
 
 
@@ -67,19 +71,25 @@ def build_container(
     database_url: str | None = None,
     trusted_public_keys: list[PublicKeyInput] | None = None,
     revoked_badge_ids: set[str] | None = None,
+    signing_key: MLDSAKeyPair | None = None,
     http_transport: httpx.AsyncBaseTransport | None = None,
     suites_dir: str | Path | None = None,
     default_runs_per_case: int = 3,
     default_org_id: str = "local",
     default_agent_id: str = "unknown",
+    revocation_store: RevocationStore | None = None,
+    allow_private_targets: bool = True,
 ) -> ClassloomContainer:
     """Instantiate SQLite or PostgreSQL adapters, seed suites, and wire ClassloomService."""
     dsn = database_url if database_url is not None else db_path
     store = create_classloom_store(dsn)
     a2a_store = create_task_store(dsn)
+    resolved_revocation = revocation_store or create_revocation_store(dsn)
     serializer = YamlSuiteSerializer()
     catalog = InMemorySkillPackCatalog()
-    adapter = A2ATargetAdapter(transport=http_transport)
+    adapter = CompositeTargetAdapter(
+        transport=http_transport, allow_private_hosts=allow_private_targets
+    )
 
     for yaml_spec in BUILTIN_SUITE_YAMLS.values():
         suite = serializer.load_suite(yaml_spec)
@@ -93,6 +103,8 @@ def build_container(
         default_adapter=adapter,
         trusted_public_keys=trusted_public_keys,
         revoked_badge_ids=revoked_badge_ids,
+        signing_key=signing_key,
+        revocation_store=resolved_revocation,
         default_runs_per_case=default_runs_per_case,
         default_org_id=default_org_id,
         default_agent_id=default_agent_id,
@@ -100,6 +112,7 @@ def build_container(
     return ClassloomContainer(
         store=store,
         a2a_store=a2a_store,
+        revocation_store=resolved_revocation,
         serializer=serializer,
         catalog=catalog,
         adapter=adapter,

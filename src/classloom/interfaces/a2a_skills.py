@@ -54,6 +54,23 @@ def register_a2a_skills(a2a: A2AServer, service: ClassloomService) -> None:
         )
 
     @a2a.skill(
+        id="issue-badge",
+        name="Issue Trust Badge",
+        description="Sign a post-quantum ML-DSA-65 trust badge for a passing eval run.",
+    )
+    async def issue_badge_skill(envelope: TaskEnvelope, task: TaskRecord) -> dict[str, Any]:
+        raw_ttl = envelope.input.get("ttl_days")
+        ttl_days = int(raw_ttl) if raw_ttl is not None else 30
+        return await asyncio.to_thread(
+            service.issue_badge,
+            run_id=str(envelope.input["run_id"]),
+            agent_id=str(envelope.input.get("agent_id", envelope.caller_agent_id)),
+            agent_card_hash=str(envelope.input["agent_card_hash"]),
+            level=str(envelope.input.get("level", "verified-v1")),
+            ttl_days=ttl_days,
+        )
+
+    @a2a.skill(
         id="submit-incident",
         name="Submit Incident",
         description="Convert a production failure trace into a YAML regression test case.",

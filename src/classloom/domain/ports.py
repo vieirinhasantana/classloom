@@ -25,6 +25,8 @@ class ClassloomRepository(Protocol):
 
     def get_suite_yaml(self, suite_id: str) -> str | None: ...
 
+    def list_suites(self) -> list[EvalSuite]: ...
+
     def save_eval_run(
         self,
         report: EvalRunReport,
@@ -46,6 +48,8 @@ class ClassloomRepository(Protocol):
         raw_trace: dict[str, object],
         converted_case_yaml: str,
     ) -> None: ...
+
+    def list_incidents(self) -> list[dict[str, str]]: ...
 
 
 @runtime_checkable

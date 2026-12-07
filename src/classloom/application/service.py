@@ -6,7 +6,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
-from core_auth import PublicKeyInput
+from core_auth import MLDSAKeyPair, PublicKeyInput, RevocationStore
 
 from classloom.application.eval_runner import EvalRunner
 from classloom.application.use_cases.badge_verification import BadgeVerificationUseCase
@@ -39,6 +39,8 @@ class ClassloomService:
         default_adapter: TargetAdapter | None = None,
         trusted_public_keys: list[PublicKeyInput] | None = None,
         revoked_badge_ids: set[str] | None = None,
+        signing_key: MLDSAKeyPair | None = None,
+        revocation_store: RevocationStore | None = None,
         default_runs_per_case: int = 3,
         default_org_id: str = "local",
         default_agent_id: str = "unknown",
@@ -60,10 +62,13 @@ class ClassloomService:
         self._badges = BadgeVerificationUseCase(
             trusted_public_keys=trusted_public_keys,
             revoked_badge_ids=revoked_badge_ids,
+            signing_key=signing_key,
+            revocation_store=revocation_store,
         )
         self._incidents = IncidentUseCases(
             store=store, serializer=serializer, default_org_id=default_org_id
         )
+        self.signing_key = signing_key
         self.trusted_public_keys = self._badges.trusted_public_keys
         self.revoked_badge_ids = self._badges.revoked_badge_ids
 
@@ -95,6 +100,41 @@ class ClassloomService:
 
     def get_skill_pack(self, pack_id: str) -> SkillPack:
         return self._skill_packs.get_skill_pack(pack_id)
+
+    def list_suites(self) -> list[EvalSuite]:
+        return self._evaluations.list_suites()
+
+    def list_eval_runs(self, *, suite_id: str | None = None) -> list[EvalRunReport]:
+        return self._evaluations.list_eval_runs(suite_id=suite_id)
+
+    def compare_eval_runs(
+        self, baseline_run_id: str, candidate_run_id: str
+    ) -> dict[str, Any]:
+        return self._evaluations.compare_eval_runs(baseline_run_id, candidate_run_id)
+
+    def list_incidents(self) -> list[dict[str, str]]:
+        return self.store.list_incidents()
+
+    def issue_badge(
+        self,
+        *,
+        run_id: str,
+        agent_id: str,
+        agent_card_hash: str,
+        level: str = "verified-v1",
+        ttl_days: int = 30,
+    ) -> dict[str, Any]:
+        runs = self._evaluations.list_eval_runs()
+        matched = next((r for r in runs if r.run_id == run_id), None)
+        if matched is None:
+            raise KeyError(f"Eval run {run_id!r} not found")
+        return self._badges.issue_badge(
+            run_report=matched,
+            agent_id=agent_id,
+            agent_card_hash=agent_card_hash,
+            level=level,
+            ttl_days=ttl_days,
+        )
 
     def verify_badge(
         self,

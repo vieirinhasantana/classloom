@@ -98,6 +98,11 @@ class ClassloomStore:
             ).fetchone()
             return str(row["yaml_spec"]) if row is not None else None
 
+    def list_suites(self) -> list[EvalSuite]:
+        with self._lock:
+            rows = self._conn.execute("SELECT yaml_spec FROM suites ORDER BY id").fetchall()
+        return [load_suite_yaml(r["yaml_spec"]) for r in rows]
+
     def save_eval_run(
         self,
         report: EvalRunReport,
