@@ -39,7 +39,8 @@ async-postgres = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/vieirinhasantana/classloom"
+Homepage = "https://classloom.dev"
+Documentation = "https://classloom.dev"
 Repository = "https://github.com/vieirinhasantana/classloom"
 Issues = "https://github.com/vieirinhasantana/classloom/issues"
 

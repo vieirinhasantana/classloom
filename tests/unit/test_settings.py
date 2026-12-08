@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 from core_a2a import A2AServer, TaskEnvelope, TaskRecord
-from core_auth import MLDSAKeyPair, TrustAttestationPayload, sign_attestation
+from core_auth import MLDSAKeyPair, TrustAttestationPayload, sign_attestation, verify_attestation
 from fastapi import FastAPI
 
 from classloom import ClassloomSettings, create_app_from_env
@@ -141,3 +141,71 @@ async def test_classloom_settings_wiring_suites_dir_runs_and_badges(tmp_path: Pa
         report = eval_resp.json()["result"]["structuredContent"]
         assert report["passed"] is True
         assert report["runs_per_case"] == 2
+
+
+async def test_classloom_official_domain_base_url_and_issuer(tmp_path: Path) -> None:
+    keys = MLDSAKeyPair.generate()
+    sign_pem = tmp_path / "signing.pem"
+    sign_pem.write_text(keys.private_pem(), encoding="utf-8")
+    suites_dir = tmp_path / "suites"
+    suites_dir.mkdir()
+    (suites_dir / "pass-suite.yaml").write_text(
+        "\n".join(
+            [
+                'id: "domain-pass-suite"',
+                'version: "1.0.0"',
+                "pass_threshold: 100",
+                "cases:",
+                '  - id: "case-1"',
+                '    category: "reliability"',
+                '    prompt: "Run cleanly"',
+                "    expected_behavior:",
+                '      must_call: ["tool_a"]',
+                '      must_return_status: ["ok"]',
+            ]
+        ),
+        encoding="utf-8",
+    )
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                f"CLASSLOOM_DB_PATH={tmp_path / 'domain.db'}",
+                f"CLASSLOOM_SIGNING_KEY_PATH={sign_pem}",
+                f"CLASSLOOM_SUITES_DIR={suites_dir}",
+                "CLASSLOOM_BASE_URL=https://api.classloom.dev",
+                "CLASSLOOM_ISSUER=https://classloom.dev",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    target_app = _build_ok_target()
+    app = create_app_from_env(env_file, http_transport=httpx.ASGITransport(app=target_app))
+    assert app.state.settings.issuer == "https://classloom.dev"
+
+    report = await app.state.service.run_eval(
+        target_agent_url="http://target.local",
+        suite_id="domain-pass-suite",
+        runs_per_case=1,
+        agent_id="badge-agent-1",
+    )
+    badge = app.state.service.issue_badge(
+        run_id=report.run_id,
+        agent_id="badge-agent-1",
+        agent_card_hash="hash-1",
+        level="verified-spend-v1",
+    )
+    verified = verify_attestation(
+        badge["token"], keys, expected_issuer="https://classloom.dev"
+    )
+    assert verified.issuer == "https://classloom.dev"
+
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as client,
+    ):
+        card = (await client.get("/.well-known/agent-card.json")).json()
+        assert card["url"] == "https://api.classloom.dev/a2a"

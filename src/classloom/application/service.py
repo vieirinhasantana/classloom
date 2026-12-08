@@ -44,6 +44,7 @@ class ClassloomService:
         default_runs_per_case: int = 3,
         default_org_id: str = "local",
         default_agent_id: str = "unknown",
+        issuer: str = "agent-suite-oss",
     ) -> None:
         self.store = store
         self.default_runs_per_case = default_runs_per_case
@@ -64,6 +65,7 @@ class ClassloomService:
             revoked_badge_ids=revoked_badge_ids,
             signing_key=signing_key,
             revocation_store=revocation_store,
+            issuer=issuer,
         )
         self._incidents = IncidentUseCases(
             store=store, serializer=serializer, default_org_id=default_org_id

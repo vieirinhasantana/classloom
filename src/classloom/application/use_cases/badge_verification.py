@@ -30,6 +30,7 @@ class BadgeVerificationUseCase:
         revoked_badge_ids: set[str] | None = None,
         signing_key: MLDSAKeyPair | None = None,
         revocation_store: RevocationStore | None = None,
+        issuer: str = "agent-suite-oss",
     ) -> None:
         self.trusted_public_keys: list[PublicKeyInput] = list(trusted_public_keys or [])
         self.signing_key = signing_key
@@ -37,6 +38,7 @@ class BadgeVerificationUseCase:
             self.trusted_public_keys.append(signing_key.public_pem())
         self.revoked_badge_ids: set[str] = set(revoked_badge_ids or set())
         self._revocation_store = revocation_store
+        self._issuer = issuer
 
     def issue_badge(
         self,
@@ -63,6 +65,7 @@ class BadgeVerificationUseCase:
             suite_id=run_report.suite_id,
             level=level,
             score=run_report.overall_score,
+            issuer=self._issuer,
             issued_at=now,
             expires_at=expires_at,
         )

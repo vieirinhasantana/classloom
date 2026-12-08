@@ -4,13 +4,14 @@
 
 # Classloom
 
+[![Website](https://img.shields.io/badge/website-classloom.dev-111111.svg)](https://classloom.dev)
 [![CI](https://github.com/vieirinhasantana/classloom/actions/workflows/ci.yml/badge.svg)](https://github.com/vieirinhasantana/classloom/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-111111.svg)](https://www.python.org/downloads/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-111111.svg)](LICENSE)
 
 **Evaluation and trust for AI agents.** Classloom is an open-source MCP + A2A server that runs deterministic test suites against agents, serves skill packs, verifies post-quantum ML-DSA-65 (FIPS 204) trust badges and turns production failures into regression tests.
 
-Built on [`agent-suite-oss`](https://pypi.org/project/agent-suite-oss/).
+Website: https://classloom.dev · API: `https://api.classloom.dev` · Built on [`agent-suite-oss`](https://agent-suite.dev).
 
 ## Features
 
@@ -66,7 +67,8 @@ Copy `.env.example` to `.env`. OS environment variables override `.env`.
 | :--- | :--- | :--- |
 | `AGENT_SUITE_AGENT_ID` / `AGENT_SUITE_ORG_ID` | `classloom-eval-01` / `local-org` | Default identity recorded with runs |
 | `CLASSLOOM_HOST` / `CLASSLOOM_PORT` | `127.0.0.1` / `8003` | HTTP bind address |
-| `CLASSLOOM_BASE_URL` | derived | Public URL advertised in the Agent Card |
+| `CLASSLOOM_BASE_URL` | derived | Public URL advertised in the Agent Card (`https://api.classloom.dev` in prod) |
+| `CLASSLOOM_ISSUER` | `agent-suite-oss` | `iss` claim in issued ML-DSA-65 trust badges (`https://classloom.dev` in prod) |
 | `CLASSLOOM_DB_PATH` | `./classloom.db` | SQLite file |
 | `DATABASE_URL` / `CLASSLOOM_DATABASE_URL` | – | PostgreSQL DSN (takes precedence over SQLite) |
 | `CLASSLOOM_RUNS_PER_CASE` | `3` | Default attempts per case |

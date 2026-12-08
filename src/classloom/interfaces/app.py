@@ -117,6 +117,7 @@ def create_app(
     webhook_hmac_secret: str | None = None,
     a2a_webhook_dispatcher: WebhookDispatcher | None = None,
     allow_private_targets: bool = True,
+    issuer: str = "agent-suite-oss",
     db_pool_min_size: int = 1,
     db_pool_max_size: int = 10,
 ) -> FastAPI:
@@ -134,6 +135,7 @@ def create_app(
         default_agent_id=default_agent_id,
         revocation_store=revocation_store,
         allow_private_targets=allow_private_targets,
+        issuer=issuer,
         db_pool_min_size=db_pool_min_size,
         db_pool_max_size=db_pool_max_size,
     )
@@ -251,6 +253,7 @@ def create_app_from_env(
         oauth_metadata=oauth_metadata,
         webhook_hmac_secret=settings.webhook_hmac_secret,
         allow_private_targets=settings.allow_private_targets,
+        issuer=settings.issuer,
         db_pool_min_size=settings.db_pool_min_size,
         db_pool_max_size=settings.db_pool_max_size,
     )

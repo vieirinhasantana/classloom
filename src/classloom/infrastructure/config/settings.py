@@ -140,6 +140,7 @@ class ClassloomSettings(BaseModel):
     suites_dir: str = "./suites"
     trusted_public_key_path: str | None = None
     signing_key_path: str | None = None
+    issuer: str = "agent-suite-oss"
     revoked_badge_ids: set[str] = Field(default_factory=set)
     allow_private_targets: bool = True
     auth_require: bool = False
@@ -211,6 +212,7 @@ class ClassloomSettings(BaseModel):
             "CLASSLOOM_SUITES_DIR": "suites_dir",
             "CLASSLOOM_TRUSTED_PUBLIC_KEY_PATH": "trusted_public_key_path",
             "CLASSLOOM_SIGNING_KEY_PATH": "signing_key_path",
+            "CLASSLOOM_ISSUER": "issuer",
         }
         for env_key, field_name in scalar_map.items():
             val = raw.get(env_key)

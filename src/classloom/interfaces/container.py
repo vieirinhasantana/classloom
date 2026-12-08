@@ -81,6 +81,7 @@ def build_container(
     default_agent_id: str = "unknown",
     revocation_store: RevocationStore | None = None,
     allow_private_targets: bool = True,
+    issuer: str = "agent-suite-oss",
     db_pool_min_size: int = 1,
     db_pool_max_size: int = 10,
 ) -> ClassloomContainer:
@@ -114,6 +115,7 @@ def build_container(
         default_runs_per_case=default_runs_per_case,
         default_org_id=default_org_id,
         default_agent_id=default_agent_id,
+        issuer=issuer,
     )
     return ClassloomContainer(
         store=store,
