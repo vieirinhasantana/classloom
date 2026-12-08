@@ -14,7 +14,7 @@ services:
       CLASSLOOM_ENV: production
       CLASSLOOM_HOST: 0.0.0.0
       CLASSLOOM_PORT: 8003
-      CLASSLOOM_BASE_URL: ${CLASSLOOM_BASE_URL:-https://api.classloom.dev}
+      CLASSLOOM_BASE_URL: ${CLASSLOOM_BASE_URL:-https://classloom.dev}
       CLASSLOOM_ISSUER: ${CLASSLOOM_ISSUER:-https://classloom.dev}
       CLASSLOOM_WORKERS: ${CLASSLOOM_WORKERS:-2}
       CLASSLOOM_SUITES_DIR: /suites

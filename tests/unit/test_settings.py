@@ -173,7 +173,7 @@ async def test_classloom_official_domain_base_url_and_issuer(tmp_path: Path) -> 
                 f"CLASSLOOM_DB_PATH={tmp_path / 'domain.db'}",
                 f"CLASSLOOM_SIGNING_KEY_PATH={sign_pem}",
                 f"CLASSLOOM_SUITES_DIR={suites_dir}",
-                "CLASSLOOM_BASE_URL=https://api.classloom.dev",
+                "CLASSLOOM_BASE_URL=https://classloom.dev",
                 "CLASSLOOM_ISSUER=https://classloom.dev",
             ]
         ),
@@ -208,4 +208,4 @@ async def test_classloom_official_domain_base_url_and_issuer(tmp_path: Path) -> 
         ) as client,
     ):
         card = (await client.get("/.well-known/agent-card.json")).json()
-        assert card["url"] == "https://api.classloom.dev/a2a"
+        assert card["url"] == "https://classloom.dev/a2a"
